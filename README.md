@@ -16,7 +16,18 @@ rendering). `aspect_ratio` accepts `1:1`, `16:9`, `9:16`, `4:3`, `3:4`. The
 alias-to-ID map lives in `models.py`, the one place to update when Google
 rotates a preview ID.
 
-Images return as MCP image content blocks, which clients render inline.
+## Image delivery
+
+If `BUCKET_NAME` is set, each generated image is uploaded to that Cloud Storage
+bucket and the tool returns a **time-limited V4 signed URL** to the full-
+resolution PNG plus a small compressed JPEG **preview inline**. This keeps the
+tool response tiny (~30 KB instead of >1 MB), so clients that refuse to render
+large inline images — mobile especially — still show the preview and always have
+a working download link. Signing uses the runtime service account via the IAM
+SignBlob API (no key file), which requires the SA to hold
+`roles/iam.serviceAccountTokenCreator` on itself and object write on the bucket.
+A lifecycle rule auto-deletes objects after a few days. Without `BUCKET_NAME`,
+the full PNG is returned inline as a single MCP image content block.
 
 ## Authentication
 
@@ -119,6 +130,5 @@ in the `mcp_servers` block of the request.
 - Everything Nano Banana produces carries an invisible SynthID watermark.
 - To rotate the static token: add a new secret version and redeploy so the
   service picks up `:latest`.
-- For very large 2K/4K Pro output you may want to add a Cloud Storage upload path
-  that returns a signed URL instead of an inline image block, to keep responses
-  small.
+- Signed URLs currently expire after 24h and stored objects are auto-deleted by
+  a bucket lifecycle rule; adjust both in `storage.py` / the bucket config.

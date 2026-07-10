@@ -27,12 +27,14 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
-from fastmcp.utilities.types import Image
+from fastmcp.tools.tool import ToolResult
 from google import genai
+from mcp.types import ImageContent, TextContent
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 import models
+import storage
 
 
 def _build_auth():
@@ -89,27 +91,66 @@ def _client() -> genai.Client:
     return genai.Client(api_key=key)
 
 
+def _img_block(data: bytes, fmt: str) -> ImageContent:
+    return ImageContent(
+        type="image",
+        data=base64.b64encode(data).decode(),
+        mimeType=f"image/{fmt}",
+    )
+
+
+def _image_result(data: bytes) -> ToolResult:
+    """Package generated PNG bytes for return.
+
+    With a bucket configured: upload the full-resolution PNG, return a signed URL
+    as text plus a small JPEG preview inline. This keeps the response small so it
+    renders on clients that drop large inline images, while still giving a link
+    to the full image. Without a bucket: return the full PNG inline (as before).
+    """
+    url = None
+    if storage.bucket_name():
+        try:
+            url = storage.upload_and_sign(data)
+        except Exception:
+            url = None  # storage hiccup shouldn't fail the generation
+
+    if not url:
+        return ToolResult(content=[_img_block(data, "png")])
+
+    try:
+        preview_bytes, fmt = storage.preview(data)
+    except Exception:
+        preview_bytes, fmt = data, "png"
+    return ToolResult(content=[
+        TextContent(type="text",
+                    text=f"Full-resolution image (link valid ~24h): {url}"),
+        _img_block(preview_bytes, fmt),
+    ])
+
+
 @mcp.tool
 def generate_image(prompt: str, model: str = "nano-banana",
-                   aspect_ratio: str = "1:1") -> Image:
+                   aspect_ratio: str = "1:1") -> ToolResult:
     """Generate an image from a text prompt.
 
     model: 'nano-banana' (fast, cheap) or 'nano-banana-pro' (highest quality,
     best text rendering). aspect_ratio: one of 1:1, 16:9, 9:16, 4:3, 3:4.
+    Returns a link to the full-resolution image plus an inline preview.
     """
     data = models.generate(_client(), model, prompt, aspect_ratio)
-    return Image(data=data, format="png")
+    return _image_result(data)
 
 
 @mcp.tool
-def edit_image(prompt: str, image_base64: str, model: str = "nano-banana") -> Image:
+def edit_image(prompt: str, image_base64: str, model: str = "nano-banana") -> ToolResult:
     """Transform a source image per an instruction (image-to-image).
 
     image_base64: the source image encoded as a base64 string (PNG or JPEG).
     model: 'nano-banana' or 'nano-banana-pro'.
+    Returns a link to the full-resolution image plus an inline preview.
     """
     data = models.edit(_client(), model, prompt, base64.b64decode(image_base64))
-    return Image(data=data, format="png")
+    return _image_result(data)
 
 
 @mcp.custom_route("/health", methods=["GET"])

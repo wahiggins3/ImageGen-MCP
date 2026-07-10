@@ -16,13 +16,15 @@ set -euo pipefail
 
 SERVICE="${SERVICE:-imagen-mcp}"
 REGION="${REGION:-us-central1}"
+BUCKET="${BUCKET:-imagen-mcp-gemini-images}"
 
 gcloud run deploy "$SERVICE" \
   --source . \
   --region "$REGION" \
   --allow-unauthenticated \
   --min-instances 0 \
-  --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,MCP_AUTH_TOKEN=mcp-auth-token:latest"
+  --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,MCP_AUTH_TOKEN=mcp-auth-token:latest" \
+  --set-env-vars "BUCKET_NAME=${BUCKET}"
 
 echo
 echo "Deployed. Your MCP endpoint is:"

@@ -1,3 +1,5 @@
 fastmcp==3.4.4
 google-genai==2.11.0
+google-cloud-storage==3.12.1
+Pillow==12.3.0
 uvicorn[standard]==0.51.0
