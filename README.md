@@ -132,3 +132,10 @@ in the `mcp_servers` block of the request.
   service picks up `:latest`.
 - Signed URLs currently expire after 24h and stored objects are auto-deleted by
   a bucket lifecycle rule; adjust both in `storage.py` / the bucket config.
+
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
